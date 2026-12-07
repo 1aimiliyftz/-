@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>知乎收藏喜好人格报告</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{background:#0f1420;color:#fff;overflow-x:hidden}
+.page{min-height:100vh;padding:24px;display:none;flex-direction:column;justify-content:center;align-items:center}
+.page.active{display:flex}
+.card{background:rgba(25,35,55,0.75);border-radius:20px;padding:24px;width:min(92%,420px);backdrop-filter:blur(12px)}
+h1{font-size:28px;margin-bottom:12px;text-align:center}
+h2{font-size:20px;margin:16px 0 8px}
+p{color:#c9d1e0;line-height:1.7;margin-bottom:12px}
+textarea,input[type="file"]{width:100%;padding:12px;border-radius:12px;border:none;margin:8px 0;font-size:14px}
+button{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:bold;margin:8px 0;cursor:pointer}
+.btn-primary{background:#4080ff;color:white}
+.btn-secondary{background:#222b3f;color:#fff}
+.tag{display:inline-block;background:#203355;padding:6px 10px;border-radius:999px;margin:4px;font-size:13px}
+.persona{font-size:24px;color:#ffd370;font-weight:bold;margin:12px 0}
+.highlight-item{border-left:3px solid #4080ff;padding-left:12px;margin:10px 0;color:#b8c8e8}
+.nav-dot{position:fixed;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.dot{width:8px;height:8px;border-radius:50%;background:#334;border:1px solid #667}
+.dot.active{background:#4080ff}
+</style>
+</head>
+<body>
+<div class="nav-dot" id="navDot"></div>
+
+<section class="page active" data-index="0">
+  <div class="card">
+    <h1>知乎收藏喜好人格报告</h1>
+    <p>基于你的知乎收藏，通过大模型分析，生成属于你的求知偏好报告。</p>
+    <p>✅ 正式版规划：知乎开放平台 OAuth 授权 + 官方 Skill 安全读取收藏</p>
+    <button class="btn-primary" onclick="goDemo()">查看示例报告</button>
+    <button class="btn-secondary" onclick="showInput()">导入我的收藏生成报告</button>
+    <div id="inputBox" style="display:none;margin-top:12px">
+      <p>方式1：一行一条收藏标题粘贴</p>
+      <textarea id="textInput" rows="6" placeholder="在这里粘贴你的收藏问题"></textarea>
+      <p>方式2：上传导出好的 collections.json</p>
+      <input type="file" id="fileInput" accept=".json">
+      <button class="btn-primary" onclick="runAnalyze()">生成我的报告</button>
+    </div>
+  </div>
+</section>
+
+<section class="page" data-index="1">
+  <div class="card" style="text-align:center">
+    <h1>你的求知印记</h1>
+    <p>那些你收藏的问题，都是你留给自己的好奇</p>
+    <div id="totalCount" style="font-size:48px;color:#ffd370;margin:20px 0">0</div>
+    <p>条收藏，构成你的知识轨迹</p>
+  </div>
+</section>
+
+<section class="page" data-index="2">
+  <div class="card">
+    <h2>兴趣主题分布</h2>
+    <div id="topicBox"></div>
+  </div>
+</section>
+
+<section class="page" data-index="3">
+  <div class="card">
+    <h2>你的求知人格</h2>
+    <div class="persona" id="personaName"></div>
+    <p id="personaDesc"></p>
+  </div>
+</section>
+
+<section class="page" data-index="4">
+  <div class="card">
+    <h2>高光收藏</h2>
+    <div id="highlightBox"></div>
+  </div>
+</section>
+
+<section class="page" data-index="5">
+  <div class="card" style="text-align:center">
+    <h2>报告完成</h2>
+    <p>这是你的知识偏好快照，愿你继续保持好奇。</p>
+    <button class="btn-secondary" onclick="backHome()">返回首页</button>
+  </div>
+</section>
+
+<script>
+const sampleData = {
+  count:72,
+  topics:[{"name":"人文思辨","cnt":22},{"name":"科技技术","cnt":18},{"name":"心理成长","cnt":15},{"name":"生活实践","cnt":12},{"name":"其他","cnt":5}],
+  persona:{name:"思辨辩手",desc:"你偏爱多视角的讨论，习惯追问不同立场，享受逻辑碰撞，在争议问题里寻找更完整的答案。"},
+  highlights:["如何理性看待不同观点的冲突？","技术发展会改变人的价值观吗？","长期思考如何保持清醒不内耗"]
+}
+
+let currentPage = 0;
+let reportData = sampleData;
+const pages = Array.from(document.querySelectorAll('.page'));
+
+function renderNav(){
+  const wrap = document.getElementById('navDot');
+  wrap.innerHTML = '';
+  pages.forEach((_,i)=>{
+    const d = document.createElement('div');
+    d.className = 'dot' + (i===currentPage?' active':'');
+    d.onclick = ()=>goPage(i);
+    wrap.appendChild(d);
+  })
+}
+
+function goPage(i){
+  pages[currentPage].classList.remove('active');
+  currentPage = i;
+  pages[currentPage].classList.add('active');
+  renderNav();
+}
+
+function goDemo(){
+  reportData = sampleData;
+  fillReport();
+  goPage(1);
+}
+
+function showInput(){document.getElementById('inputBox').style.display='block'}
+
+function backHome(){goPage(0)}
+
+function fillReport(){
+  document.getElementById('totalCount').innerText = reportData.count;
+  document.getElementById('topicBox').innerHTML = reportData.topics.map(t=>`<span class="tag">${t.name}：${t.cnt}</span>`).join('');
+  document.getElementById('personaName').innerText = reportData.persona.name;
+  document.getElementById('personaDesc').innerText = reportData.persona.desc;
+  document.getElementById('highlightBox').innerHTML = reportData.highlights.map(h=>`<div class="highlight-item">${h}</div>`).join('');
+}
+
+function runAnalyze(){
+  const text = document.getElementById('textInput').value.trim();
+  const file = document.getElementById('fileInput').files[0];
+  if(file){
+    const fr = new FileReader();
+    fr.onload = e=>{
+      try{
+        const raw = JSON.parse(e.target.result);
+        reportData = simpleParse(raw);
+        fillReport(); goPage(1);
+      }catch{alert('JSON 格式错误')}
+    }
+    fr.readAsText(file);
+  }else if(text){
+    const lines = text.split('\n').filter(x=>x.trim());
+    reportData = simpleParseText(lines);
+    fillReport(); goPage(1);
+  }else alert('请粘贴收藏或者上传文件');
+}
+
+function simpleParseText(list){
+  return {
+    count: list.length,
+    topics:[{"name":"待AI聚类","cnt":list.length}],
+    persona:{name:"待AI判定人格",desc:"接入知乎官方大模型后，会自动生成你的求知人格解读"},
+    highlights: list.slice(0,3)
+  }
+}
+function simpleParse(raw){
+  if(Array.isArray(raw)) return simpleParseText(raw.map(x=>x.title||x));
+  return sampleData;
+}
+
+renderNav();
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown' && currentPage<pages.length-1) goPage(currentPage+1);
+  if(e.key==='ArrowUp' && currentPage>0) goPage(currentPage-1);
+})
+</script>
+</body>
+</html>
